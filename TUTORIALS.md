@@ -3,7 +3,9 @@
 In this guide you will follow the necessary steps for creating a basic web map application with the UKIS frontend libraries. At the end you should be able to set up an UKIS application yourself and start customizing it. The application contains the [ngx-ukis-ui-clarity](projects/ngx-ukis-ui-clarity/core-ui.md), [map-ol](projects/map-ol/README.md), [base-layers-raster](projects/base-layers-raster/README.md) and [layer-control](projects/ngx-ukis-ui-clarity/layer-control.md) libraries. The finished application integrates some layers from the [EOC GeoService](https://geoservice.dlr.de/web/).
 
 ## Requirements
-For this tutorial to work you need a code editor of your choice (e.g. Visual Studio Code) and npm installed. 
+For this tutorial to work you need a code editor of your choice (e.g. Visual Studio Code), a Node.js version supported by Angular CLI 21 (20.19+, 22.12+ or 24+), and npm (>= 10.7.0). Use matching Angular major versions for the CLI, framework packages and UKIS dependencies.
+
+For UKIS 16.0.0, this setup was verified with Angular core and animations 21.2.26, Angular CDK 21.2.13, Clarity 18.1.0 and RxJS 7.8.2. Angular CLI may install a newer patch version of `@angular/core` than the minimum specified in [package.json](package.json), so check the actual installed version before installing animations.
 
 ## Setting up ngx-ukis-ui-clarity
 ### 1. Generate a new [Angular application](https://angular.dev/cli/new) in the same Version like specified in our package.json [@angular/core](package.json).
@@ -31,20 +33,25 @@ npx @angular/cli@<version> new project-tutorial-map --style=scss --standalone=tr
 cd project-tutorial-map
 ```
 ### 3. Add Clarity Angular
-- First, install `@angular/cdk` in the version which matches our Angular version (as it is a peer dependency of `@clr/angular`)." For the versions see ukis-frontend-libraries [package.json](package.json).
+- First, install `@angular/cdk` in the version which matches our Angular version (as it is a peer dependency of `@clr/angular`). For the versions see ukis-frontend-libraries [package.json](package.json).
 ```
 npm install @angular/cdk@<version>
 ```
 
-- Also install [`@angular/animations`](https://www.npmjs.com/package/@angular/animations), which is deprecated but [needed](https://github.com/vmware-clarity/ng-clarity/issues/2460) by Clarity UI.
+- Also install [`@angular/animations`](https://www.npmjs.com/package/@angular/animations), which is deprecated but [needed](https://github.com/vmware-clarity/ng-clarity/issues/2460) by Clarity UI. It must match the **exact installed version** of `@angular/core`, including the patch version. Check the installed version first:
 ```
-npm install @angular/animations --force 
+npm ls @angular/core --depth=0
+npm install @angular/animations@<installed-angular-core-version>
 ```
 
-- then install the Clarity packages
+For example, if `npm ls` reports `@angular/core@21.2.26`, install `@angular/animations@21.2.26`. Using a different patch version results in an npm peer dependency conflict. You do not need `--force` when the versions match.
+
+- Then install the Clarity packages:
 ```
 npm install @clr/angular@<version> @clr/ui@<version>
 ```
+
+Follow this order: install the matching Angular CDK and animations dependencies first, then Clarity; configure the providers and theme below. Add Clarity icons **after** the UKIS schematic generates the application layout in step 4. This sequence was tested with Angular 21 and UKIS 16.0.0 without `--force`.
 
 - Add Clarity Styles: This is done later by adding the UKIS Theme
 
@@ -54,12 +61,11 @@ import { ApplicationConfig, importProvidersFrom } from '@angular/core';
 ...
 import { ClarityModule } from '@clr/angular';
 import { provideAnimations } from '@angular/platform-browser/animations';
-import { BrowserModule } from '@angular/platform-browser';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     ...
-    importProvidersFrom(BrowserModule, ClarityModule),
+    importProvidersFrom(ClarityModule),
     provideAnimations()
     ]
 };
@@ -90,16 +96,29 @@ to add files and styles from ukis-frontend-libraries in the desired version.
 - In this tutorial more additional options of the ngx-ukis-ui-clarity like routing are not required.
 - [for more information see ngx-ukis-ui-clarity ng-add](projects/ngx-ukis-ui-clarity/schematics/ng-add/schema.json)
 
-If this does not work due to incorrect versions of peer dependencies, you can fix it as described below if you are sure that the current dependencies work together!
-``` 
-npm install @dlr-eoc/ngx-ukis-ui-clarity@<version> --force
-ng generate @dlr-eoc/ngx-ukis-ui-clarity:ng-add --project=project-tutorial-map
-``` 
+If npm reports conflicting peer dependencies, check the installed versions of Angular, Clarity, RxJS and UKIS against the [package.json](package.json) rather than using `--force` to bypass the mismatch.
+
+**Check which root component the UKIS schematic created.** The correct bootstrap entry point depends on the installed UKIS version:
+
+**Published UKIS 16.0.0:** Angular CLI 21 generates `src/app/app.ts` and bootstraps its `App` class. The UKIS schematic adds `src/app/app.component.ts` with the actual UKIS layout, but does not switch the bootstrap entry point. In this case, change `src/main.ts` to:
+
+```ts
+import { bootstrapApplication } from '@angular/platform-browser';
+import { appConfig } from './app/app.config';
+import { AppComponent } from './app/app.component';
+
+bootstrapApplication(AppComponent, appConfig)
+  .catch((err) => console.error(err));
+```
+
+**Newer UKIS schematics:** If the schematic instead replaces `src/app/app.ts` with the UKIS layout and exports `App`, keep the original `bootstrapApplication(App, appConfig)` in `src/main.ts`. Do not import `AppComponent` if `app.component.ts` was not generated.
+
+With UKIS 16.0.0, skipping the bootstrap change leaves the original Angular starter page visible instead of the UKIS layout. You can leave the unused generated `app.ts` in place, but note that its default `app.spec.ts` then tests the starter component, not the UKIS layout. Update that test when adding tests for your application.
 
 
-If components use Clarity icons, them import and add them.
+If components use Clarity icons, import and add them.
 
-e.g. in example-view.component.ts or app.ts
+e.g. in example-view.component.ts, app.component.ts (UKIS 16.0.0) or app.ts (newer UKIS versions)
 ```
 import { coreCollectionIcons, essentialCollectionIcons, ClarityIcons } from '@clr/angular/icon';
 import { ClrIcon } from '@clr/angular';
@@ -138,7 +157,7 @@ ClarityIcons.addIcons(linkIcon);
 ### 5. Start and view the application
 - Run `npm start`
 - Open [http://localhost:4200/](http://localhost:4200/) on a browser
-- You should now be able to see the basic application layout (still without a map) in the browser.
+- You should now be able to see the basic UKIS application layout (still without a map), not the default Angular starter page, in the browser.
 
 ## Installing map libraries
 In the following the components neccessary for the display of a web map are installed. More information can be found [in the map-ol library folder](projects/map-ol/README.md).

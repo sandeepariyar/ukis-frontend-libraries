@@ -1,3 +1,6 @@
+### Other changes
+* **TUTORIALS.md:** Document matching Angular animation dependency versions and the Angular 21 bootstrap change required to display the UKIS layout (issue #296).
+
 ### Features
 * **@dlr-eoc/services-map-state**
  - Allow to use `projjson` in `IProjDef`.
